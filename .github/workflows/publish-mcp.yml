@@ -24,6 +24,27 @@ jobs:
       - name: Validate metadata
         run: ./mcp-publisher validate server.json
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install MCP SDK
+        run: npm install --no-save --ignore-scripts --no-package-lock --no-audit --no-fund @modelcontextprotocol/sdk@1.30.0
+
+      - name: Verify both production MCP endpoints before login
+        timeout-minutes: 3
+        run: |
+          MCP_BASE_URLS=$(node -e '
+            const urls = new Set(["https://mcp.ausmanufacturingdirectory.com/mcp", "https://ausmanufacturingdirectory.com/mcp"]);
+            const remotes = require("./server.json").remotes;
+            if (!remotes?.length || remotes.some(r => r.type !== "streamable-http" || !urls.has(r.url))) {
+              throw new Error("Registry metadata must point to a verified production Streamable HTTP endpoint");
+            }
+            console.log([...urls].join(","));
+          ')
+          MCP_BASE_URLS="$MCP_BASE_URLS" node scripts/test-mcp.mjs --registry-gate
+
       - name: Authenticate with GitHub OIDC
         run: ./mcp-publisher login github-oidc
 
